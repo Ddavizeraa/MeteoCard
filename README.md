@@ -1,36 +1,19 @@
-# 🌦️ MeteoCard
+# MeteoCard
 
-**Seu espaço para acompanhar o tempo e explorar a meteorologia!**
+Painel estático com previsão horária via Open-Meteo e resumos automáticos de alertas do INMET e da Defesa Civil (IDAP).
 
-O MeteoCard é um projeto de site meteorológico criado para consultar informações sobre o clima de forma simples e visual.
+## Abrir no VS Code
 
-## ✨ Funcionalidades
+1. Baixe e descompacte `MeteoCard_GitHub.zip`.
+2. No VS Code, escolha **Arquivo → Abrir Pasta** e selecione a pasta `MeteoCard_GitHub`.
+3. Para criar um repositório novo, conecte sua conta GitHub no VS Code e use **Controle do Código-Fonte → Publicar no GitHub**. Se já tiver um repositório, copie o conteúdo desta pasta para a raiz dele.
 
-- 🌡️ Consulta de informações meteorológicas.
-- 🌧️ Dados do tempo obtidos pela API Open-Meteo.
-- 📊 Gráficos para visualizar informações meteorológicas.
-- 🔎 Busca de cidades para consultar o clima.
-- 💻 Interface simples e intuitiva.
+## Publicar no GitHub Pages
 
-## 🛠️ Tecnologias utilizadas
+1. Envie os arquivos ao repositório. Mantenha a pasta `.github/workflows` junto com `index.html` e `alerts.json`.
+2. No GitHub, abra **Settings → Pages** e escolha **GitHub Actions** como origem.
+3. Abra **Actions → Refresh official weather alerts → Run workflow** para fazer a primeira publicação. O fluxo repetirá a consulta a cada 15 minutos.
 
-- HTML
-- CSS
-- JavaScript
-- API [Open-Meteo](<https://open-meteo.com/>)
+O fluxo não precisa de tokens ou segredos. Os avisos aparecem com fonte, severidade, área afetada e horários. Quando uma fonte falha ou fica desatualizada, a página informa isso e não apresenta a situação como “sem alertas”.
 
-## 🚀 Como acessar
-
-O MeteoCard poderá ser acessado diretamente pelo navegador quando a publicação pelo GitHub Pages estiver configurada.
-
-## 📌 Sobre o projeto
-
-Este projeto está em desenvolvimento e poderá receber novas funcionalidades, melhorias visuais e ferramentas meteorológicas no futuro.
-
-## 👨‍💻 Desenvolvedor
-
-Foi desenvolvido por @M.T.C ☁️ (tik tok)
-
----
-
-🌩️ *MeteoCard: explorando o tempo, uma previsão de cada vez.*
+Consulte [ALERTAS.md](ALERTAS.md) para fontes, condições de uso e limites.

@@ -14,6 +14,9 @@ main{padding:25px 5%}.intro{display:flex;justify-content:space-between;align-ite
 .status{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--borda);border-radius:999px;padding:8px 12px;color:var(--suave);font-size:12px}.dot{width:8px;height:8px;border-radius:50%;background:var(--amarelo)}.dot.live{background:var(--verde)}.dot.error{background:var(--vermelho)}
 .layout{display:grid;grid-template-columns:minmax(190px,.8fr) minmax(300px,2fr) minmax(205px,.95fr);gap:16px;align-items:start}.panel{background:var(--painel);border:1px solid var(--borda);border-radius:15px;padding:18px;min-width:0}
 .alert{border-left:3px solid var(--amarelo);background:#302d26;padding:12px;border-radius:7px;color:#f7e9c7;font-size:13px;line-height:1.5;margin-bottom:12px}.alert.purple{border-color:var(--roxo);background:#302740;color:#e9ddff}
+.alert-source-links{display:flex;flex-wrap:wrap;gap:6px 12px;margin:-3px 0 10px}.alert-source-links a,.official-alert a{color:#d5c7ff;font-size:12px;text-underline-offset:3px}
+.alert-refresh{width:100%;padding:9px 12px;margin:0 0 10px}.alerts-status{font-size:12px;color:var(--suave);line-height:1.5;margin:0 0 10px}.alerts-status.error{color:#ffb1b1}.alerts-status.live{color:var(--verde)}
+.official-alert{border-left:3px solid var(--amarelo);background:#302d26;border-radius:7px;padding:12px;margin:0 0 10px;overflow-wrap:anywhere}.official-alert.severity-extreme{border-color:#ff4d6d;background:#42232d}.official-alert.severity-severe{border-color:#ff9f43;background:#403023}.official-alert.severity-moderate{border-color:#ffd166;background:#3e3827}.official-alert.severity-minor{border-color:#6dd3a0;background:#26382f}.official-alert h3{font-size:14px;line-height:1.35;margin:0 0 7px}.official-alert p{color:#e0deeb;font-size:12px;line-height:1.45;margin:5px 0}.official-alert .severity-label{display:inline-block;margin-bottom:7px;color:#f4f2ff;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}.alert-data-note{margin:8px 0 15px;color:var(--suave);font-size:11px;line-height:1.5}
 .big-temp{font-size:38px;font-weight:750;margin:8px 0}.weather-desc{font-size:14px;color:var(--suave)}.metric-list{display:grid;gap:9px}.metric{width:100%;text-align:left;background:#292935;color:var(--texto);border:1px solid var(--borda);padding:11px 12px;font-weight:400}.metric.active{border-color:var(--roxo);background:#382c4d}.metric small{display:block;color:var(--suave);margin-bottom:5px}.metric strong{font-size:18px}.metric .unit{font-size:13px;color:var(--suave);font-weight:400}.chart-wrap{width:100%;position:relative}canvas{display:block;width:100%;height:300px}.chart-caption{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:12px;color:var(--suave);font-size:12px}.message{margin:12px 0 0;color:var(--suave);font-size:12px;line-height:1.5;min-height:18px}.loading{opacity:.6}.current-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:16px}.mini{border:1px solid var(--borda);background:#292935;padding:10px;border-radius:9px}.mini small{display:block;color:var(--suave);font-size:11px;margin-bottom:5px}.mini strong{font-size:15px}footer{text-align:center;padding:22px 5%;font-size:12px;color:var(--suave);line-height:1.7}footer a{color:#c4b5fd}
 @media(max-width:1000px){.layout{grid-template-columns:1fr 1fr}.chart-panel{grid-column:1/-1;grid-row:1}}@media(max-width:600px){.layout{grid-template-columns:1fr}.chart-panel{grid-column:auto;grid-row:auto}header{padding:18px 4%}main{padding:20px 4%}canvas{height:250px}.local-form{width:100%}.local-form input{flex:1;min-width:95px}}
 </style>
@@ -34,8 +37,16 @@ main{padding:25px 5%}.intro{display:flex;justify-content:space-between;align-ite
   </section>
   <div class="layout">
     <aside class="panel">
-      <h2>📢 Avisos e situação</h2>
-      <div class="alert"><strong>Alertas oficiais</strong><br>Este painel ainda não consulta alertas da Defesa Civil. Para avisos de risco, confira os canais oficiais da sua região.</div>
+      <h2>📢 Alertas oficiais</h2>
+      <div class="alert-source-links" aria-label="Fontes oficiais dos alertas">
+        <a href="https://alertas2.inmet.gov.br/" target="_blank" rel="noopener noreferrer">INMET ↗</a>
+        <a href="https://idap.mdr.gov.br/#/home/inicio" target="_blank" rel="noopener noreferrer">Defesa Civil (IDAP) ↗</a>
+        <a href="https://alerta.es.gov.br/" target="_blank" rel="noopener noreferrer">Alerta! ES ↗</a>
+      </div>
+      <button class="alert-refresh" id="refreshAlerts" type="button">Consultar última atualização</button>
+      <div class="alerts-status" id="alertsStatus" role="status" aria-live="polite">Aguardando a primeira consulta automática…</div>
+      <div id="officialAlerts" aria-live="polite"></div>
+      <p class="alert-data-note">As fontes são consultadas automaticamente a cada 15 minutos. Confirme avisos e instruções diretamente nos órgãos oficiais.</p>
       <div class="alert purple" id="weatherSummary"><strong>Condição atual</strong><br>Carregando dados meteorológicos…</div>
       <h2 style="margin-top:22px">🌡️ Agora</h2>
       <div class="big-temp" id="mainTemp">-- °C</div>
@@ -66,7 +77,7 @@ main{padding:25px 5%}.intro{display:flex;justify-content:space-between;align-ite
 </main>
 <footer>
   Meteo Card · Dados meteorológicos e previsão por hora via <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>.<br>
-  Previsões de modelos meteorológicos, não medições de uma estação local. Os alertas oficiais ainda não estão integrados.
+  Previsões de modelos meteorológicos, não medições de uma estação local. Alertas resumidos do INMET e da Defesa Civil (IDAP); consulte os órgãos oficiais para recomendações e instruções de emergência.
 </footer>
 <script>
 const API_GEOCODE = 'https://geocoding-api.open-meteo.com/v1/search';
@@ -80,6 +91,7 @@ const vars = {
 };
 let activeKey = 'temp';
 let weatherData = null;
+let currentAlertLocation = {name:'Cariacica', state:'ES', latitude:null, longitude:null};
 const canvas = document.getElementById('weatherChart');
 const ctx = canvas.getContext('2d');
 const $ = id => document.getElementById(id);
@@ -208,6 +220,194 @@ function canonicalState(value) {
   const v = String(value || '').trim();
   return stateAliases[v.toUpperCase()] || v;
 }
+const ALERT_SNAPSHOT_MAX_AGE_MS = 45 * 60 * 1000;
+let alertLoadPromise = null;
+function phraseMatches(text, phrase) {
+  const haystack = normalizeText(text);
+  const needle = normalizeText(phrase);
+  if (!haystack || !needle) return false;
+  const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`, 'i').test(haystack);
+}
+function stateCode(state) {
+  const target = normalizeText(canonicalState(state));
+  const found = Object.entries(stateAliases).find(([,name]) => normalizeText(name) === target);
+  return found ? found[0] : String(state || '').trim().toUpperCase();
+}
+function stateMatchesArea(area, state) {
+  const name = canonicalState(state);
+  const code = stateCode(state);
+  if (phraseMatches(area.description, name) || phraseMatches(area.description, code)) return true;
+  return (area.geocodes || []).some(geo => {
+    const value = String(geo.value || '').trim().toUpperCase();
+    return value === code || value === `BR-${code}` || (!!code && value.endsWith(`-${code}`));
+  });
+}
+function pointInPolygon(latitude, longitude, polygon) {
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || !Array.isArray(polygon) || polygon.length < 3) return false;
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const [latI, lonI] = polygon[i];
+    const [latJ, lonJ] = polygon[j];
+    const crosses = ((latI > latitude) !== (latJ > latitude)) &&
+      (longitude < (lonJ - lonI) * (latitude - latI) / ((latJ - latI) || Number.EPSILON) + lonI);
+    if (crosses) inside = !inside;
+  }
+  return inside;
+}
+function matchingAlertAreas(alert, location) {
+  return (alert.areas || []).filter(area => {
+    if (phraseMatches(area.description, location.name) || stateMatchesArea(area, location.state)) return true;
+    return (area.polygons || []).some(polygon => pointInPolygon(location.latitude, location.longitude, polygon));
+  });
+}
+function formatBrazilTime(value) {
+  if (!value) return 'Não informado pela fonte';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return 'Não informado pela fonte';
+  return new Intl.DateTimeFormat('pt-BR', {dateStyle:'short',timeStyle:'short',timeZone:'America/Sao_Paulo'}).format(date) + ' (horário de Brasília)';
+}
+function severityInfo(value) {
+  const map = {
+    extreme:{label:'Extremo',className:'severity-extreme'},
+    severe:{label:'Severo',className:'severity-severe'},
+    moderate:{label:'Moderado',className:'severity-moderate'},
+    minor:{label:'Baixo',className:'severity-minor'},
+    unknown:{label:'Não informado',className:''}
+  };
+  return map[String(value || '').toLowerCase()] || map.unknown;
+}
+function createAlertLine(container, label, value) {
+  const line = document.createElement('p');
+  const strong = document.createElement('strong');
+  strong.textContent = `${label}: `;
+  line.append(strong, document.createTextNode(value || 'Não informado pela fonte'));
+  container.appendChild(line);
+}
+function sourceLinkFor(alert) {
+  const defaults = {inmet:'https://alertas2.inmet.gov.br/',defesacivil:'https://idap.mdr.gov.br/#/home/inicio'};
+  try {
+    const url = new URL(alert.sourceUrl || defaults[alert.sourceId]);
+    if (url.protocol === 'https:' && ['apiprevmet3.inmet.gov.br','alertas2.inmet.gov.br','idap.mdr.gov.br'].includes(url.hostname)) return url.href;
+  } catch {}
+  return defaults[alert.sourceId] || 'https://alerta.es.gov.br/';
+}
+function renderAlertCard(alert, location, matchedAreas) {
+  const card = document.createElement('article');
+  const severity = severityInfo(alert.severity);
+  card.className = `official-alert ${severity.className}`.trim();
+  const badge = document.createElement('span');
+  badge.className = 'severity-label';
+  badge.textContent = `Severidade: ${severity.label}`;
+  card.appendChild(badge);
+  const title = document.createElement('h3');
+  title.textContent = alert.event || 'Alerta oficial';
+  card.appendChild(title);
+  const sourceNames = {inmet:'INMET',defesacivil:'Defesa Civil (IDAP)'};
+  createAlertLine(card, 'Fonte', sourceNames[alert.sourceId] || 'Fonte oficial');
+  if (alert.sender && alert.sender !== sourceNames[alert.sourceId]) createAlertLine(card, 'Emissor', alert.sender);
+  const areaNames = [...new Set(matchedAreas.map(area => area.description).filter(Boolean))];
+  createAlertLine(card, 'Área afetada', areaNames.join('; ') || `Área do aviso alcança ${location.name}`);
+  createAlertLine(card, 'Emitido em', formatBrazilTime(alert.sent));
+  if (alert.effective) createAlertLine(card, 'Válido desde', formatBrazilTime(alert.effective));
+  if (alert.onset) createAlertLine(card, 'Evento previsto a partir de', formatBrazilTime(alert.onset));
+  createAlertLine(card, 'Expira em', formatBrazilTime(alert.expires));
+  const link = document.createElement('a');
+  link.href = sourceLinkFor(alert);
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.textContent = 'Abrir aviso na fonte oficial ↗';
+  card.appendChild(link);
+  return card;
+}
+function sourceStatusText(source, count, now, snapshotFresh) {
+  const name = source && source.name ? source.name : 'Fonte oficial';
+  if (!source || source.status === 'not_started') return `${name}: aguardando a primeira consulta automática.`;
+  const checkedAt = source.checkedAt ? new Date(source.checkedAt) : null;
+  const stale = !checkedAt || Number.isNaN(checkedAt.getTime()) || now - checkedAt.getTime() > ALERT_SNAPSHOT_MAX_AGE_MS || !snapshotFresh;
+  if (source.status === 'error') return `${name}: não foi possível consultar a fonte. ${source.message || 'A vigência dos avisos não pôde ser confirmada.'}`;
+  if (stale) return `${name}: atualização atrasada; avisos antigos não são exibidos como vigentes.`;
+  const amount = count ? `${count} alerta(s) compatível(is) com esta localidade` : 'nenhum alerta compatível localizado para esta consulta';
+  const partial = source.status === 'partial' ? ' Consulta parcial.' : '';
+  return `${name}: consultado às ${formatBrazilTime(source.checkedAt)}; ${amount}.${partial}`;
+}
+function renderOfficialAlerts(payload) {
+  const list = $('officialAlerts');
+  const status = $('alertsStatus');
+  list.replaceChildren();
+  const now = Date.now();
+  const sources = payload && payload.sources || {};
+  const snapshotDate = payload && payload.generatedAt ? new Date(payload.generatedAt) : null;
+  const snapshotFresh = !!snapshotDate && !Number.isNaN(snapshotDate.getTime()) && now - snapshotDate.getTime() <= ALERT_SNAPSHOT_MAX_AGE_MS;
+  const location = currentAlertLocation;
+  const active = snapshotFresh ? (payload.alerts || []).filter(alert => {
+    const source = sources[alert.sourceId];
+    if (!source || !['ok','partial'].includes(source.status)) return false;
+    const checkedAt = source.checkedAt ? new Date(source.checkedAt).getTime() : 0;
+    if (!checkedAt || now - checkedAt > ALERT_SNAPSHOT_MAX_AGE_MS) return false;
+    const expiry = alert.expires ? new Date(alert.expires).getTime() : NaN;
+    const effective = alert.effective ? new Date(alert.effective).getTime() : NaN;
+    if (!Number.isFinite(expiry) || expiry <= now || (Number.isFinite(effective) && effective > now)) return false;
+    const areas = matchingAlertAreas(alert, location);
+    if (!areas.length) return false;
+    alert._matchedAreas = areas;
+    return true;
+  }) : [];
+  const counts = {inmet:0,defesacivil:0};
+  active.forEach(alert => { counts[alert.sourceId] = (counts[alert.sourceId] || 0) + 1; });
+  const unavailable = Object.values(sources).filter(source => {
+    if (!source || !['ok','partial'].includes(source.status)) return true;
+    const date = source.checkedAt ? new Date(source.checkedAt).getTime() : 0;
+    return !date || now - date > ALERT_SNAPSHOT_MAX_AGE_MS || !snapshotFresh;
+  });
+  const place = `${location.name}${location.state ? ', ' + location.state : ''}`;
+  if (!snapshotFresh) {
+    status.textContent = payload && payload.generatedAt
+      ? 'A última publicação está atrasada; não exibimos dados antigos como alertas vigentes.'
+      : 'Ainda não há uma consulta automática publicada. Aguarde a primeira execução do GitHub Actions.';
+    status.className = 'alerts-status error';
+  } else if (unavailable.length) {
+    const labels = unavailable.map(source => source.name || 'uma fonte oficial').join(' e ');
+    status.textContent = active.length
+      ? `${active.length} alerta(s) encontrado(s) para ${place}. Não foi possível confirmar todas as fontes: ${labels}.`
+      : `A consulta não confirmou alertas em todas as fontes para ${place}. Indisponível: ${labels}. Confira os links oficiais.`;
+    status.className = 'alerts-status error';
+  } else if (active.length) {
+    status.textContent = `${active.length} alerta(s) oficial(is) vigente(s) para ${place}. Consulta às ${formatBrazilTime(payload.generatedAt)}.`;
+    status.className = 'alerts-status live';
+  } else {
+    status.textContent = `Nenhum alerta vigente foi encontrado nas fontes consultadas para ${place}, às ${formatBrazilTime(payload.generatedAt)}.`;
+    status.className = 'alerts-status';
+  }
+  Object.entries({inmet:'INMET',defesacivil:'Defesa Civil (IDAP)'}).forEach(([key,fallbackName]) => {
+    const line = document.createElement('p');
+    line.className = 'sub';
+    line.textContent = sourceStatusText(sources[key] || {name:fallbackName,status:'not_started'}, counts[key] || 0, now, snapshotFresh);
+    status.appendChild(line);
+  });
+  active.forEach(alert => list.appendChild(renderAlertCard(alert, location, alert._matchedAreas || [])));
+}
+async function loadOfficialAlerts() {
+  if (alertLoadPromise) return alertLoadPromise;
+  const button = $('refreshAlerts');
+  button.disabled = true;
+  alertLoadPromise = (async () => {
+    try {
+      const response = await fetch(`alerts.json?refresh=${Date.now()}`, {cache:'no-store'});
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      renderOfficialAlerts(await response.json());
+    } catch (error) {
+      console.warn('Não foi possível ler os alertas publicados:', error);
+      $('officialAlerts').replaceChildren();
+      $('alertsStatus').textContent = 'Não foi possível carregar o estado das fontes oficiais. Não é possível confirmar se há alertas; confira os links acima.';
+      $('alertsStatus').className = 'alerts-status error';
+    } finally {
+      button.disabled = false;
+      alertLoadPromise = null;
+    }
+  })();
+  return alertLoadPromise;
+}
 async function geocode(name) {
   const url = new URL(API_GEOCODE);
   url.searchParams.set('name', name);
@@ -276,6 +476,14 @@ async function searchWeather(city, state) {
       throw new Error(`Não encontrei “${cityName}” no Brasil. Confira a grafia ou tente “Cidade, UF”, por exemplo “Vitória, ES”.`);
     }
 
+    currentAlertLocation = {
+      name: location.name || cityName,
+      state: location.admin1 || stateName,
+      latitude: Number(location.latitude),
+      longitude: Number(location.longitude)
+    };
+    loadOfficialAlerts();
+
     $('chartMessage').textContent = 'Cidade encontrada. Baixando dados meteorológicos…';
     const weatherUrl = new URL(API_FORECAST);
     weatherUrl.searchParams.set('latitude', location.latitude);
@@ -319,8 +527,10 @@ document.querySelectorAll('.metric').forEach(button=>button.addEventListener('cl
   drawChart();
 }));
 $('locationForm').addEventListener('submit',event=>{event.preventDefault();searchWeather($('cityInput').value,$('stateInput').value);});
+$('refreshAlerts').addEventListener('click',loadOfficialAlerts);
 window.addEventListener('resize',drawChart);
 searchWeather('Cariacica','ES');
+setInterval(loadOfficialAlerts,5*60*1000);
 </script>
 </body>
 </html>

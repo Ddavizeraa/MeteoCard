@@ -1,0 +1,22 @@
+{
+  "generatedAt": null,
+  "sources": {
+    "inmet": {
+      "name": "INMET",
+      "feedUrl": "https://apiprevmet3.inmet.gov.br/avisos/rss",
+      "sourceUrl": "https://alertas2.inmet.gov.br/",
+      "status": "not_started",
+      "checkedAt": null,
+      "message": "A primeira consulta automática ainda não foi executada."
+    },
+    "defesacivil": {
+      "name": "Defesa Civil (IDAP)",
+      "feedUrl": "https://idapfile.mdr.gov.br/idap/api/rss/cap",
+      "sourceUrl": "https://idap.mdr.gov.br/#/home/inicio",
+      "status": "not_started",
+      "checkedAt": null,
+      "message": "A primeira consulta automática ainda não foi executada."
+    }
+  },
+  "alerts": []
+}
