@@ -2,7 +2,7 @@ name: Refresh official weather alerts
 
 on:
   schedule:
-    - cron: "7,22,37,52 * * * *"
+    - cron: "*/15 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -40,12 +40,8 @@ jobs:
       - name: Prepare website files
         run: |
           mkdir -p _site
-                - name: Prepare website files
-        run: |
-          mkdir -p _site
           cp index.html alerts.json _site/
           cp -R meteoradar _site/
-
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v6
 
