@@ -9,6 +9,8 @@
 *{box-sizing:border-box}body{margin:0;background:var(--fundo);color:var(--texto);font-family:"Segoe UI",Arial,sans-serif}
 header{padding:20px 5%;border-bottom:1px solid var(--borda);display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
 .logo{font-size:25px;font-weight:800;white-space:nowrap}.logo span{color:var(--roxo)}
+.top-nav{display:flex;align-items:center;gap:7px;margin-right:auto;margin-left:18px}.nav-tab{background:transparent;color:var(--suave);border:1px solid transparent;padding:9px 13px;border-radius:9px;font-weight:700}.nav-tab:hover{background:#292935;color:var(--texto)}.nav-tab.active{background:#382c4d;color:#e9ddff;border-color:#69548e}
+.view-panel{padding:0;min-height:calc(100vh - 85px)}#radarFrame{display:block;width:100%;height:calc(100vh - 85px);min-height:520px;border:0;background:#101827}
 .local-form{display:flex;gap:8px;flex-wrap:wrap}input,button{border:1px solid var(--borda);border-radius:9px;padding:11px 13px;font:inherit}input{width:145px;background:#191922;color:white;min-width:0}button{cursor:pointer;background:var(--roxo);color:#17131f;font-weight:700}button:hover{filter:brightness(1.1)}button:disabled{opacity:.6;cursor:wait}
 main{padding:25px 5%}.intro{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:20px}h1{font-size:26px;margin:0 0 6px}h2{font-size:17px;margin:0 0 16px}.sub{color:var(--suave);font-size:13px;line-height:1.5}
 .status{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--borda);border-radius:999px;padding:8px 12px;color:var(--suave);font-size:12px}.dot{width:8px;height:8px;border-radius:50%;background:var(--amarelo)}.dot.live{background:var(--verde)}.dot.error{background:var(--vermelho)}
@@ -24,13 +26,17 @@ main{padding:25px 5%}.intro{display:flex;justify-content:space-between;align-ite
 <body>
 <header>
   <div class="logo">🌦️ Meteo <span>Card</span></div>
+  <nav class="top-nav" aria-label="Seções do Meteo Center">
+    <button class="nav-tab active" id="tabCard" type="button" aria-selected="true">MeteoCard</button>
+    <button class="nav-tab" id="tabRadar" type="button" aria-selected="false">MeteoRadar</button>
+  </nav>
   <form class="local-form" id="locationForm">
     <input id="stateInput" value="" placeholder="Estado (opcional, ex.: ES)" aria-label="Estado opcional">
     <input id="cityInput" value="Cariacica" placeholder="Cidade" aria-label="Cidade" required>
     <button id="searchButton" type="submit">Buscar</button>
   </form>
 </header>
-<main>
+<main id="cardView">
   <section class="intro">
     <div><h1 id="placeTitle">Cariacica, ES</h1><div class="sub" id="placeSub">Buscando condições meteorológicas…</div></div>
     <div class="status"><span class="dot" id="statusDot"></span><span id="statusText">Conectando à API…</span></div>
@@ -75,11 +81,37 @@ main{padding:25px 5%}.intro{display:flex;justify-content:space-between;align-ite
     </aside>
   </div>
 </main>
+<section id="radarView" class="view-panel" hidden aria-label="MeteoRadar">
+  <iframe id="radarFrame" src="meteoradar/index.html" title="MeteoRadar v5.1" loading="lazy"></iframe>
+</section>
 <footer>
   Meteo Card · Dados meteorológicos e previsão por hora via <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>.<br>
   Previsões de modelos meteorológicos, não medições de uma estação local. Alertas resumidos do INMET e da Defesa Civil (IDAP); consulte os órgãos oficiais para recomendações e instruções de emergência.
 </footer>
 <script>
+const tabCard = document.getElementById('tabCard');
+const tabRadar = document.getElementById('tabRadar');
+const cardView = document.getElementById('cardView');
+const radarView = document.getElementById('radarView');
+const radarFrame = document.getElementById('radarFrame');
+function showView(view) {
+  const showCard = view === 'card';
+  cardView.hidden = !showCard;
+  radarView.hidden = showCard;
+  tabCard.classList.toggle('active', showCard);
+  tabRadar.classList.toggle('active', !showCard);
+  tabCard.setAttribute('aria-selected', String(showCard));
+  tabRadar.setAttribute('aria-selected', String(!showCard));
+  if (!showCard) {
+    // Leaflet precisa recalcular o tamanho quando o painel antes oculto aparece.
+    setTimeout(() => {
+      try { radarFrame.contentWindow.dispatchEvent(new Event('resize')); } catch (error) {}
+    }, 120);
+  }
+}
+tabCard.addEventListener('click', () => showView('card'));
+tabRadar.addEventListener('click', () => showView('radar'));
+
 const API_GEOCODE = 'https://geocoding-api.open-meteo.com/v1/search';
 const API_FORECAST = 'https://api.open-meteo.com/v1/forecast';
 const vars = {
