@@ -1,0 +1,350 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>METEO RADAR v5.1</title>
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: #101827;
+    color: white;
+}
+
+header {
+    background: #172b45;
+    padding: 15px;
+    font-size: 20px;
+    font-weight: bold;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+#status {
+    font-size: 12px;
+    font-weight: normal;
+    color: #b9d6ef;
+}
+
+#map {
+    width: 100%;
+    height: calc(100vh - 175px);
+    min-height: 300px;
+    background: #dce7ed;
+}
+
+.controls {
+    background: #172b45;
+    padding: 10px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+}
+
+button, select {
+    padding: 10px;
+    background: #294665;
+    border: 1px solid #496987;
+    border-radius: 8px;
+    color: white;
+    font-size: 13px;
+}
+
+button:active {
+    background: #497da7;
+}
+
+#time {
+    background: #172b45;
+    text-align: center;
+    padding: 8px;
+    font-size: 13px;
+}
+
+footer {
+    background: #101827;
+    padding: 8px;
+    text-align: center;
+    font-size: 11px;
+    color: #aab9c8;
+}
+
+</style>
+</head>
+
+<body>
+
+<header>
+    <span>🌩️ METEO RADAR</span>
+    <span id="status">Iniciando...</span>
+</header>
+
+<div id="map"></div>
+
+<div class="controls">
+
+<button onclick="goTo(-20.263,-40.416,10)">📍 Cariacica</button>
+<button onclick="goTo(-20.315,-40.312,11)">Vitória</button>
+<button onclick="goTo(-20.329,-40.293,11)">Vila Velha</button>
+
+<select id="baseMap" onchange="changeBase()">
+    <option value="street">Mapa de ruas</option>
+    <option value="topo">Mapa topográfico</option>
+    <option value="satellite">Satélite GOES</option>
+</select>
+
+<button onclick="toggleRadar()">🌧️ Radar</button>
+<button onclick="previousFrame()">◀</button>
+<button id="play" onclick="togglePlay()">▶</button>
+<button onclick="nextFrame()">▶▶</button>
+<button onclick="loadRadar()">↻ Atualizar</button>
+
+</div>
+
+<div id="time">Carregando imagens...</div>
+
+<footer>
+Radar: RainViewer | Satélite: NASA GIBS | Mapa: Esri
+</footer>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+
+// ===================================
+// MAPA
+// ===================================
+
+const map = L.map('map').setView([-20.263,-40.416],9);
+
+const streetMap = L.tileLayer(
+'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+{
+    attribution: 'Tiles © Esri',
+    maxZoom: 18
+});
+
+const topoMap = L.tileLayer(
+'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
+{
+    attribution: 'Tiles © Esri',
+    maxZoom: 18
+});
+
+const satelliteMap = L.tileLayer.wms(
+'https://gibs.earthdata.nasa.gov/wms/epsg3857/best/wms.cgi',
+{
+    layers: 'GOES-East_ABI_GeoColor',
+    format: 'image/jpeg',
+    transparent: false,
+    version: '1.1.1',
+    attribution: 'NASA GIBS'
+});
+
+streetMap.addTo(map);
+
+function changeBase() {
+    const value = document.getElementById('baseMap').value;
+
+    map.removeLayer(streetMap);
+    map.removeLayer(topoMap);
+    map.removeLayer(satelliteMap);
+
+    if(value === 'street') streetMap.addTo(map);
+    if(value === 'topo') topoMap.addTo(map);
+    if(value === 'satellite') satelliteMap.addTo(map);
+}
+
+// ===================================
+// CIDADES
+// ===================================
+
+const cities = [
+    ['Cariacica',-20.263,-40.416],
+    ['Vitória',-20.315,-40.312],
+    ['Vila Velha',-20.329,-40.293]
+];
+
+cities.forEach(city => {
+    L.marker([city[1],city[2]])
+    .addTo(map)
+    .bindPopup('<b>'+city[0]+'</b>');
+});
+
+function goTo(lat,lon,zoom) {
+    map.flyTo([lat,lon],zoom);
+}
+
+// ===================================
+// RADAR RAINVIEWER
+// ===================================
+
+const API = 'https://api.rainviewer.com/public/weather-maps.json';
+
+let frames = [];
+let radarLayer = null;
+let position = 0;
+let playing = false;
+let timer = null;
+let radarVisible = true;
+
+async function loadRadar() {
+
+    const status = document.getElementById('status');
+    status.textContent = 'Buscando radar...';
+
+    try {
+
+        const response = await fetch(API);
+
+        if(!response.ok) {
+            throw new Error('Erro HTTP '+response.status);
+        }
+
+        const data = await response.json();
+
+        if(!data.radar || !data.radar.past || !data.radar.past.length) {
+            throw new Error('Imagens indisponíveis');
+        }
+
+        stopAnimation();
+
+        frames = data.radar.past;
+        position = frames.length-1;
+
+        showFrame(position);
+
+        status.textContent = 'Radar carregado';
+
+    } catch(error) {
+
+        status.textContent = 'Erro no radar';
+
+        document.getElementById('time').textContent =
+        error.message;
+
+        console.error(error);
+    }
+}
+
+// ===================================
+// IMAGENS DO RADAR
+// ===================================
+
+function showFrame(index) {
+
+    if(!frames.length) return;
+
+    position = (index+frames.length)%frames.length;
+
+    const frame = frames[position];
+
+    const url =
+    'https://tilecache.rainviewer.com' +
+    frame.path +
+    '/256/{z}/{x}/{y}/2/1_1.png';
+
+    if(radarLayer) {
+        map.removeLayer(radarLayer);
+    }
+
+    radarLayer = L.tileLayer(url,{
+        opacity:0.75,
+        maxNativeZoom:7,
+        maxZoom:18,
+        attribution:'RainViewer'
+    });
+
+    if(radarVisible) {
+        radarLayer.addTo(map);
+    }
+
+    const date = new Date(frame.time*1000);
+
+    document.getElementById('time').textContent =
+    'Imagem de radar: '+date.toLocaleString('pt-BR');
+}
+
+// ===================================
+// CONTROLES
+// ===================================
+
+function nextFrame() {
+    if(frames.length) showFrame(position+1);
+}
+
+function previousFrame() {
+    if(frames.length) showFrame(position-1);
+}
+
+function toggleRadar() {
+
+    radarVisible = !radarVisible;
+
+    if(!radarLayer) return;
+
+    if(radarVisible) {
+        radarLayer.addTo(map);
+    } else {
+        map.removeLayer(radarLayer);
+    }
+}
+
+function togglePlay() {
+
+    if(playing) {
+        stopAnimation();
+        return;
+    }
+
+    if(!frames.length) return;
+
+    playing = true;
+
+    document.getElementById('play').textContent = '⏸';
+
+    timer = setInterval(() => {
+
+        if(position >= frames.length-1) {
+            position = 0;
+        } else {
+            position++;
+        }
+
+        showFrame(position);
+
+    },800);
+}
+
+function stopAnimation() {
+
+    playing = false;
+
+    if(timer) {
+        clearInterval(timer);
+        timer = null;
+    }
+
+    document.getElementById('play').textContent = '▶';
+}
+
+// ===================================
+// INICIAR
+// ===================================
+
+loadRadar();
+window.addEventListener('resize', () => map.invalidateSize());
+
+</script>
+
+</body>
+</html>
