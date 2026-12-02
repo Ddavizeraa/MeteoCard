@@ -17,6 +17,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "alerts.json"
+STATE = ROOT / ".alert-cache" / "alert_state.json"
+RETENTION_HOURS = 2
 USER_AGENT = "MeteoCard-alerts/1.0 (official public alert feed reader)"
 MAX_RESPONSE_BYTES = 25 * 1024 * 1024
 SOURCES = {
@@ -307,23 +309,104 @@ def safe_read(source_id: str, reader, now: dt.datetime) -> tuple[list[dict], dic
         return [], {"status": "error", "checkedAt": now_iso(), "message": message}
 
 
+def load_state() -> dict:
+    try:
+        return json.loads(STATE.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {"sources": {}}
+
+
+def save_state(state: dict) -> None:
+    STATE.parent.mkdir(parents=True, exist_ok=True)
+    temporary = STATE.with_suffix(".tmp")
+    temporary.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    temporary.replace(STATE)
+
+
+def age_hours(timestamp: str, now: dt.datetime) -> float | None:
+    parsed = parse_datetime(timestamp)
+    if not parsed:
+        return None
+    return max(0.0, (now - parsed).total_seconds() / 3600)
+
+
 def main() -> None:
     now = dt.datetime.now(dt.timezone.utc)
-    inmet_alerts, inmet_status = safe_read("inmet", read_inmet, now)
-    dc_alerts, dc_status = safe_read("defesacivil", read_defesacivil, now)
-    all_alerts = inmet_alerts + dc_alerts
+    state = load_state()
+    saved_sources = state.setdefault("sources", {})
+    source_results: dict[str, dict] = {}
+    all_alerts: list[dict] = []
+
+    for source_id, reader in (("inmet", read_inmet), ("defesacivil", read_defesacivil)):
+        fresh_alerts, status = safe_read(source_id, reader, now)
+        previous = saved_sources.get(source_id, {})
+        if status["status"] in {"ok", "partial"}:
+            # A complete successful empty result is meaningful: it replaces the
+            # previous alerts with an empty list rather than preserving old warnings.
+            if status["status"] == "ok":
+                saved_sources[source_id] = {
+                    "checkedAt": status["checkedAt"],
+                    "alerts": fresh_alerts,
+                }
+            else:
+                # Partial reads do not overwrite a complete snapshot.
+                prior_alerts = previous.get("alerts", [])
+                fresh_by_id = {a.get("id"): a for a in fresh_alerts if a.get("id")}
+                prior_by_id = {a.get("id"): a for a in prior_alerts if a.get("id")}
+                prior_by_id.update(fresh_by_id)
+                saved_sources[source_id] = {
+                    "checkedAt": previous.get("checkedAt") or status["checkedAt"],
+                    "alerts": list(prior_by_id.values()),
+                }
+            display_alerts = saved_sources[source_id]["alerts"]
+            source_results[source_id] = {
+                **status,
+                "lastSuccessfulAt": saved_sources[source_id]["checkedAt"],
+                "retained": False,
+            }
+        else:
+            last_good = previous.get("checkedAt")
+            age = age_hours(last_good, now) if last_good else None
+            if age is not None and age <= RETENTION_HOURS:
+                display_alerts = previous.get("alerts", [])
+                source_results[source_id] = {
+                    **status,
+                    "status": "stale",
+                    "checkedAt": last_good,
+                    "lastSuccessfulAt": last_good,
+                    "retained": True,
+                    "message": f"Falha na consulta; último resultado válido preservado por até {RETENTION_HOURS} horas.",
+                }
+            else:
+                display_alerts = []
+                source_results[source_id] = {
+                    **status,
+                    "status": "error",
+                    "lastSuccessfulAt": last_good,
+                    "retained": False,
+                    "message": "Consulta indisponível e último resultado válido ausente ou com mais de 2 horas.",
+                }
+        all_alerts.extend(display_alerts)
+
+    save_state(state)
     severity_order = {"Extreme": 0, "Severe": 1, "Moderate": 2, "Minor": 3, "Unknown": 4}
     all_alerts.sort(key=lambda alert: (severity_order.get(alert["severity"], 4), alert["expires"], alert["event"]))
     payload = {
+        "version": "0.25",
         "generatedAt": now.isoformat().replace("+00:00", "Z"),
         "sources": {
-            "inmet": {"name": SOURCES["inmet"]["name"], "feedUrl": SOURCES["inmet"]["feed"], "sourceUrl": SOURCES["inmet"]["link"], **inmet_status},
-            "defesacivil": {"name": SOURCES["defesacivil"]["name"], "feedUrl": SOURCES["defesacivil"]["feed"], "sourceUrl": SOURCES["defesacivil"]["link"], **dc_status},
+            source_id: {
+                "name": SOURCES[source_id]["name"],
+                "feedUrl": SOURCES[source_id]["feed"],
+                "sourceUrl": SOURCES[source_id]["link"],
+                **source_results[source_id],
+            }
+            for source_id in SOURCES
         },
         "alerts": all_alerts,
     }
     OUTPUT.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(f"Atualizado: {len(inmet_alerts)} aviso(s) INMET; {len(dc_alerts)} alerta(s) IDAP.")
+    print(f"Atualizado MeteoCard 0.25: {len(all_alerts)} aviso(s) preservado(s)/consultado(s).")
 
 
 if __name__ == "__main__":

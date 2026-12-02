@@ -8,7 +8,7 @@
 :root{--fundo:#17171d;--painel:#22222c;--borda:#353543;--roxo:#a78bfa;--texto:#f4f2ff;--suave:#aaa8bd;--verde:#77e0b5;--amarelo:#f6d78a;--vermelho:#ff9d9d}
 *{box-sizing:border-box}body{margin:0;background:var(--fundo);color:var(--texto);font-family:"Segoe UI",Arial,sans-serif}
 header{padding:20px 5%;border-bottom:1px solid var(--borda);display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
-.logo{font-size:25px;font-weight:800;white-space:nowrap}.logo span{color:var(--roxo)}
+.logo{font-size:25px;font-weight:800;white-space:nowrap}.version-tag{display:inline-block;margin-left:8px;padding:4px 7px;border:1px solid #69548e;border-radius:7px;color:#d8c8ff;font-size:10px;font-weight:700;vertical-align:middle;letter-spacing:.04em}.logo span{color:var(--roxo)}
 .top-nav{display:flex;align-items:center;gap:7px;margin-right:auto;margin-left:18px}.nav-tab{background:transparent;color:var(--suave);border:1px solid transparent;padding:9px 13px;border-radius:9px;font-weight:700}.nav-tab:hover{background:#292935;color:var(--texto)}.nav-tab.active{background:#382c4d;color:#e9ddff;border-color:#69548e}
 .view-panel{padding:0;min-height:calc(100vh - 85px)}#radarFrame{display:block;width:100%;height:calc(100vh - 85px);min-height:520px;border:0;background:#101827}
 .local-form{display:flex;gap:8px;flex-wrap:wrap}input,button{border:1px solid var(--borda);border-radius:9px;padding:11px 13px;font:inherit}input{width:145px;background:#191922;color:white;min-width:0}button{cursor:pointer;background:var(--roxo);color:#17131f;font-weight:700}button:hover{filter:brightness(1.1)}button:disabled{opacity:.6;cursor:wait}
@@ -25,7 +25,7 @@ main{padding:25px 5%}.intro{display:flex;justify-content:space-between;align-ite
 </head>
 <body>
 <header>
-  <div class="logo">🌦️ Meteo <span>Card</span></div>
+  <div class="logo">🌦️ Meteo <span>Card</span><small class="version-tag">v0.25</small></div>
   <nav class="top-nav" aria-label="Seções do Meteo Center">
     <button class="nav-tab active" id="tabCard" type="button" aria-selected="true">MeteoCard</button>
     <button class="nav-tab" id="tabRadar" type="button" aria-selected="false">MeteoRadar</button>
@@ -252,7 +252,7 @@ function canonicalState(value) {
   const v = String(value || '').trim();
   return stateAliases[v.toUpperCase()] || v;
 }
-const ALERT_SNAPSHOT_MAX_AGE_MS = 45 * 60 * 1000;
+const ALERT_SNAPSHOT_MAX_AGE_MS = 2 * 60 * 60 * 1000;
 let alertLoadPromise = null;
 function phraseMatches(text, phrase) {
   const haystack = normalizeText(text);
@@ -361,6 +361,7 @@ function sourceStatusText(source, count, now, snapshotFresh) {
   if (stale) return `${name}: atualização atrasada; avisos antigos não são exibidos como vigentes.`;
   const amount = count ? `${count} alerta(s) compatível(is) com esta localidade` : 'nenhum alerta compatível localizado para esta consulta';
   const partial = source.status === 'partial' ? ' Consulta parcial.' : '';
+  if (source.status === 'stale' || source.retained) return `${name}: consulta falhou; último resultado válido preservado desde ${formatBrazilTime(source.lastSuccessfulAt || source.checkedAt)} por até 2 horas. Os avisos abaixo são dados conhecidos, não uma confirmação atual.`;
   return `${name}: consultado às ${formatBrazilTime(source.checkedAt)}; ${amount}.${partial}`;
 }
 function renderOfficialAlerts(payload) {
@@ -374,7 +375,7 @@ function renderOfficialAlerts(payload) {
   const location = currentAlertLocation;
   const active = snapshotFresh ? (payload.alerts || []).filter(alert => {
     const source = sources[alert.sourceId];
-    if (!source || !['ok','partial'].includes(source.status)) return false;
+    if (!source || !['ok','partial','stale'].includes(source.status)) return false;
     const checkedAt = source.checkedAt ? new Date(source.checkedAt).getTime() : 0;
     if (!checkedAt || now - checkedAt > ALERT_SNAPSHOT_MAX_AGE_MS) return false;
     const expiry = alert.expires ? new Date(alert.expires).getTime() : NaN;
@@ -398,6 +399,11 @@ function renderOfficialAlerts(payload) {
       ? 'A última publicação está atrasada; não exibimos dados antigos como alertas vigentes.'
       : 'Ainda não há uma consulta automática publicada. Aguarde a primeira execução do GitHub Actions.';
     status.className = 'alerts-status error';
+  } else if (Object.values(sources).some(source => source && source.status === 'stale')) {
+    status.textContent = active.length
+      ? `${active.length} aviso(s) ainda dentro da janela de retenção de até 2 horas. A consulta falhou: confirme a situação atual nos órgãos oficiais.`
+      : `Consulta falhou. O último resultado válido (inclusive ausência de avisos) foi preservado por até 2 horas. Confira os links oficiais.`;
+    status.className = 'alerts-status error';
   } else if (unavailable.length) {
     const labels = unavailable.map(source => source.name || 'uma fonte oficial').join(' e ');
     status.textContent = active.length
@@ -417,7 +423,16 @@ function renderOfficialAlerts(payload) {
     line.textContent = sourceStatusText(sources[key] || {name:fallbackName,status:'not_started'}, counts[key] || 0, now, snapshotFresh);
     status.appendChild(line);
   });
-  active.forEach(alert => list.appendChild(renderAlertCard(alert, location, alert._matchedAreas || [])));
+  active.forEach(alert => {
+    const card = renderAlertCard(alert, location, alert._matchedAreas || []);
+    if (sources[alert.sourceId] && sources[alert.sourceId].status === 'stale') {
+      const note = document.createElement('p');
+      note.className = 'alert-data-note';
+      note.textContent = 'Último aviso conhecido. A fonte não respondeu nesta atualização; confirme diretamente no órgão oficial.';
+      card.appendChild(note);
+    }
+    list.appendChild(card);
+  });
 }
 async function loadOfficialAlerts() {
   if (alertLoadPromise) return alertLoadPromise;

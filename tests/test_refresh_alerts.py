@@ -132,5 +132,49 @@ class RefreshAlertsTests(unittest.TestCase):
         self.assertEqual(payload["sources"]["defesacivil"]["status"], "error")
 
 
+    def test_main_preserves_last_valid_alert_for_up_to_two_hours(self):
+        now = dt.datetime.now(dt.timezone.utc)
+        checked = now.isoformat().replace("+00:00", "Z")
+        sample = {
+            "id": "saved-alert-1", "sourceId": "inmet", "severity": "Moderate",
+            "expires": (now + dt.timedelta(hours=3)).isoformat().replace("+00:00", "Z"),
+            "event": "Chuva intensa", "effective": (now - dt.timedelta(minutes=5)).isoformat().replace("+00:00", "Z"),
+            "areas": [],
+        }
+        good = lambda _now: ([sample], {"status": "ok", "checkedAt": checked, "message": None})
+        offline = lambda _now: (_ for _ in ()).throw(urllib.error.URLError("offline"))
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "alerts.json"
+            state = Path(directory) / ".alert-cache" / "alert_state.json"
+            with patch.object(updater, "OUTPUT", output), patch.object(updater, "STATE", state), \
+                 patch.object(updater, "read_inmet", good), patch.object(updater, "read_defesacivil", lambda _now: ([], {"status":"ok","checkedAt":checked,"message":None})):
+                updater.main()
+            with patch.object(updater, "OUTPUT", output), patch.object(updater, "STATE", state), \
+                 patch.object(updater, "read_inmet", offline), patch.object(updater, "read_defesacivil", lambda _now: ([], {"status":"ok","checkedAt":checked,"message":None})):
+                updater.main()
+            payload = json.loads(output.read_text(encoding="utf-8"))
+        self.assertEqual(payload["sources"]["inmet"]["status"], "stale")
+        self.assertTrue(payload["sources"]["inmet"]["retained"])
+        self.assertEqual([a["id"] for a in payload["alerts"]], ["saved-alert-1"])
+
+    def test_main_preserves_successful_empty_result_after_temporary_failure(self):
+        checked = dt.datetime.now(dt.timezone.utc).isoformat().replace("+00:00", "Z")
+        good_empty = lambda _now: ([], {"status": "ok", "checkedAt": checked, "message": None})
+        offline = lambda _now: (_ for _ in ()).throw(urllib.error.URLError("offline"))
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "alerts.json"
+            state = Path(directory) / ".alert-cache" / "alert_state.json"
+            with patch.object(updater, "OUTPUT", output), patch.object(updater, "STATE", state), \
+                 patch.object(updater, "read_inmet", good_empty), patch.object(updater, "read_defesacivil", good_empty):
+                updater.main()
+            with patch.object(updater, "OUTPUT", output), patch.object(updater, "STATE", state), \
+                 patch.object(updater, "read_inmet", offline), patch.object(updater, "read_defesacivil", good_empty):
+                updater.main()
+            payload = json.loads(output.read_text(encoding="utf-8"))
+        self.assertEqual(payload["sources"]["inmet"]["status"], "stale")
+        self.assertTrue(payload["sources"]["inmet"]["retained"])
+        self.assertEqual(payload["alerts"], [])
+
+
 if __name__ == "__main__":
     unittest.main()

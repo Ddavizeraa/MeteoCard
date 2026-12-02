@@ -17,3 +17,12 @@ Painel estático com previsão horária via Open-Meteo e resumos automáticos de
 O fluxo não precisa de tokens ou segredos. Os avisos aparecem com fonte, severidade, área afetada e horários. Quando uma fonte falha ou fica desatualizada, a página informa isso e não apresenta a situação como “sem alertas”.
 
 Consulte [ALERTAS.md](ALERTAS.md) para fontes, condições de uso e limites.
+
+
+## MeteoCard 0.25
+
+- Preserva o último resultado válido de cada fonte por até 2 horas quando uma consulta falha.
+- Um resultado válido sem avisos substitui corretamente o estado anterior por uma lista vazia.
+- O painel identifica resultados retidos e avisa que eles não confirmam a situação atual.
+- A publicação inclui também a pasta `meteoradar/`.
+- Agendamento do Actions deslocado para os minutos 7, 22, 37 e 52 de cada hora. O GitHub ainda pode atrasar execuções agendadas.
